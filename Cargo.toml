@@ -1,0 +1,8 @@
+[package]
+name = "aoc2026"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+aoc = { git = "https://github.com/juggernaut0/aoc", branch = "2026" }
+log = "0.4.28"
