@@ -15,8 +15,8 @@ impl aoc::Solution for Solution {
 }
 
 fn top_three(ids: impl Iterator<Item = i32>, desc: bool) -> (i32, i32, i32) {
-    let mut counts: Vec<_> = Counter::<i32>::from_iter(ids).into_iter().collect();
-    counts.sort_by_key(|&(_, count)| count);
+    let mut counts = Vec::from_iter(Counter::<_>::from_iter(ids));
+    counts.sort_unstable_by_key(|&(_, count)| count);
     if desc {
         counts.reverse();
     }
