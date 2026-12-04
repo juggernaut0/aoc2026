@@ -12,20 +12,47 @@ impl aoc::Solution for Solution {
     }
 }
 
-fn solve(input: &str, rotated: bool) -> u64 {
+fn solve(input: &str, rotated: bool) -> usize {
     let map: Grid<Tile> = input.parse().unwrap();
-    let trees_by_row: Vec<Vec<i32>> = (0..map.height())
-        .map(|y| {
-            (0..map.width())
-                .filter(|&x| map[Point(x, y)].is_tree())
+    let trees_by_col: Vec<Vec<i32>> = (0..map.width())
+        .map(|x| {
+            (0..map.height())
+                .filter(|&y| map.get(Point(x, y)).is_some_and(Tile::is_tree))
                 .collect()
         })
         .collect();
-    (0..map.height())
-        .zip(&trees_by_row)
-        .flat_map(|(y, row)| row.iter().map(move |&x| Point(x, y)))
-        .map(|p| num_squares(&map, &trees_by_row, p, rotated))
-        .sum()
+
+    let mut count = 0;
+    // pyramid of doom
+    for (x1, col1) in trees_by_col.iter().enumerate() {
+        for (dx, col2) in trees_by_col[x1 + 1..].iter().enumerate() {
+            for &y1 in col1 {
+                for &y2 in col2 {
+                    if y2 >= y1 {
+                        let p1 = Point(i32::try_from(x1).unwrap(), y1);
+                        let p2 = Point(i32::try_from(x1 + dx + 1).unwrap(), y2);
+                        if is_square(&map, p1, p2, rotated) {
+                            count += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    count
+}
+
+fn is_square(map: &Grid<Tile>, p1: Point, p2: Point, rotated: bool) -> bool {
+    let dx = p2.0 - p1.0;
+    let dy = p2.1 - p1.1;
+    if !(rotated || dy == 0) {
+        return false;
+    }
+    map.get(Point(p1.0 - dy, p1.1 + dx))
+        .is_some_and(Tile::is_tree)
+        && map
+            .get(Point(p2.0 - dy, p2.1 + dx))
+            .is_some_and(Tile::is_tree)
 }
 
 enum Tile {
@@ -47,40 +74,6 @@ impl From<char> for Tile {
             _ => panic!("Invalid tile: {c}"),
         }
     }
-}
-
-// Count squares whose topmost corner is p (leftmost if tied).
-fn num_squares(map: &Grid<Tile>, trees_by_row: &[Vec<i32>], p: Point, rotated: bool) -> u64 {
-    let remaining_rows = map.height() - 1 - p.1;
-    let remaining_cols = map.width() - 1 - p.0;
-    // The left corner is at x - dy and the bottom corner is at y + dy + dx.
-    let max_dy = if rotated {
-        p.0.min(remaining_rows - 1)
-    } else {
-        0
-    };
-    let mut count = 0;
-    for dy in 0..=max_dy {
-        let row = &trees_by_row[usize::try_from(p.1 + dy).unwrap()];
-        let first = row.partition_point(|&x| x <= p.0);
-        let max_x = p.0 + remaining_cols.min(remaining_rows - dy);
-        for &x in &row[first..] {
-            if x > max_x {
-                break;
-            }
-            let dx = x - p.0;
-            if map
-                .get(Point(p.0 - dy, p.1 + dx))
-                .is_some_and(Tile::is_tree)
-                && map
-                    .get(Point(x - dy, p.1 + dy + dx))
-                    .is_some_and(Tile::is_tree)
-            {
-                count += 1;
-            }
-        }
-    }
-    count
 }
 
 #[cfg(test)]
