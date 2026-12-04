@@ -4,21 +4,18 @@ impl aoc::Solution for Solution {
     fn solve_1(&self, input: String) -> String {
         input
             .lines()
-            .map(|line| {
-                let chars: Vec<_> = line.chars().collect();
-                solve(&chars)
-            })
+            .map(|line| solve(line.as_bytes()))
             .sum::<usize>()
             .to_string()
     }
 
     fn solve_2(&self, input: String) -> String {
-        let chars: Vec<_> = input.chars().filter(|&c| c != '\n').collect();
+        let chars: Vec<_> = input.bytes().filter(|&c| c != b'\n').collect();
         solve(&chars).to_string()
     }
 }
 
-fn solve(barcode: &[char]) -> usize {
+fn solve(barcode: &[u8]) -> usize {
     for n in 1..=barcode.len() {
         if valid(barcode, n) {
             return n;
@@ -27,17 +24,17 @@ fn solve(barcode: &[char]) -> usize {
     panic!("didn't find any valid n");
 }
 
-fn valid(s: &[char], n: usize) -> bool {
+fn valid(s: &[u8], n: usize) -> bool {
     for o in 0..n {
         let c = s
             .iter()
             .copied()
             .skip(o)
             .step_by(n)
-            .try_fold('?', |acc, c| {
-                if c == '?' {
+            .try_fold(b'?', |acc, c| {
+                if c == b'?' {
                     Some(acc)
-                } else if acc == '?' || acc == c {
+                } else if acc == b'?' || acc == c {
                     Some(c)
                 } else {
                     None
