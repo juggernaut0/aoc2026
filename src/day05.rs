@@ -28,17 +28,14 @@ impl aoc::Solution for Solution {
             .split_whitespace()
             .map(|s| s.parse().unwrap())
             .collect();
-        let mut results = HashSet::new();
-        let mut q = VecDeque::new();
-        for i in 0..buttons.len() {
-            q.push_back(vec![i]);
-        }
-        while let Some(presses) = q.pop_front() {
-            if results.insert(press_buttons(&buttons, &presses)) {
-                for i in 0..buttons.len() {
-                    let mut new_presses = presses.clone();
-                    new_presses.push(i);
-                    q.push_back(new_presses);
+        let mut results = HashSet::<u64>::new();
+        let mut q = VecDeque::from(["0".to_string()]);
+        while let Some(value) = q.pop_front() {
+            if results.insert(value.parse().unwrap()) {
+                for &button in &buttons {
+                    let mut new_value = value.clone();
+                    press_button(&mut new_value, button);
+                    q.push_back(new_value);
                 }
             }
         }
@@ -82,42 +79,45 @@ impl FromStr for Button {
 
 fn press_buttons(buttons: &[Button], indices: &[usize]) -> u64 {
     let mut value = "0".to_string();
-    for &bi in indices {
-        let button = buttons[bi];
-        match button {
-            Append(c) => {
-                if value == "0" {
-                    value = c.to_string();
-                } else if value.len() < 4 {
-                    value.push(c);
-                }
-            }
-            Mult(n) => {
-                let new_value = (value.parse::<u64>().unwrap() * n).to_string();
-                if new_value.len() <= 4 {
-                    value = new_value;
-                }
-            }
-            Div(n) => {
-                let new_value = (value.parse::<u64>().unwrap() / n).to_string();
-                if new_value.len() <= 4 {
-                    value = new_value;
-                }
-            }
-            Trans(a, b) => value = value.replace(a, b.to_string().as_str()),
-            Oct => {
-                let new_value = format!("{:o}", value.parse::<u64>().unwrap());
-                if new_value.len() <= 4 {
-                    value = new_value;
-                }
-            }
-            Bksp => {
-                value.pop();
+    for &i in indices {
+        press_button(&mut value, buttons[i]);
+    }
+    value.parse().unwrap()
+}
+
+fn press_button(value: &mut String, button: Button) {
+    match button {
+        Append(c) => {
+            if value == "0" {
+                *value = c.to_string();
+            } else if value.len() < 4 {
+                value.push(c);
             }
         }
-        if value.is_empty() {
-            value = "0".to_string();
+        Mult(n) => {
+            let new_value = (value.parse::<u64>().unwrap() * n).to_string();
+            if new_value.len() <= 4 {
+                *value = new_value;
+            }
+        }
+        Div(n) => {
+            let new_value = (value.parse::<u64>().unwrap() / n).to_string();
+            if new_value.len() <= 4 {
+                *value = new_value;
+            }
+        }
+        Trans(a, b) => *value = value.replace(a, b.to_string().as_str()),
+        Oct => {
+            let new_value = format!("{:o}", value.parse::<u64>().unwrap());
+            if new_value.len() <= 4 {
+                *value = new_value;
+            }
+        }
+        Bksp => {
+            value.pop();
         }
     }
-    value.parse::<u64>().unwrap()
+    if value.is_empty() {
+        *value = "0".to_string();
+    }
 }
