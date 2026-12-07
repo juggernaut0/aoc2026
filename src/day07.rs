@@ -72,8 +72,8 @@ fn get_positions(input: &str) -> HashMap<String, Point> {
     for (i, name) in points.iter().enumerate() {
         // not 100% correct, will give garbage for points that are not uniquely determined
         if let Some(row) = matrix.iter().find(|row| row[i] == ONE) {
-            let x = row[points.len()].to_integer() as i32;
-            let y = row[points.len() + 1].to_integer() as i32;
+            let x = i32::try_from(row[points.len()].to_integer()).unwrap();
+            let y = i32::try_from(row[points.len() + 1].to_integer()).unwrap();
             positions.insert(name.clone(), Point(x, y));
         }
     }
@@ -109,16 +109,16 @@ fn make_matrix(input: &str) -> (Matrix, Vec<String>) {
             Instr::At(name, p) => {
                 let col = points.iter().position(|x| x == name).unwrap();
                 matrix[row][col] = ONE;
-                matrix[row][points.len()] = Rational64::from_integer(p.0 as i64);
-                matrix[row][points.len() + 1] = Rational64::from_integer(p.1 as i64);
+                matrix[row][points.len()] = Rational64::from_integer(i64::from(p.0));
+                matrix[row][points.len() + 1] = Rational64::from_integer(i64::from(p.1));
             }
             Instr::Diff(name, d, target) => {
                 let col_name = points.iter().position(|x| x == name).unwrap();
                 let col_target = points.iter().position(|x| x == target).unwrap();
                 matrix[row][col_name] = ONE;
                 matrix[row][col_target] = -ONE;
-                matrix[row][points.len()] = Rational64::from_integer(d.0 as i64);
-                matrix[row][points.len() + 1] = Rational64::from_integer(d.1 as i64);
+                matrix[row][points.len()] = Rational64::from_integer(i64::from(d.0));
+                matrix[row][points.len() + 1] = Rational64::from_integer(i64::from(d.1));
             }
             Instr::Between(name, a, b) => {
                 let col_name = points.iter().position(|x| x == name).unwrap();
