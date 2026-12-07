@@ -1,6 +1,7 @@
-use std::collections::{HashMap, VecDeque};
+use aoc::{Point, parse_lines};
+use num_rational::Rational64;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
-use aoc::{parse_lines, Point};
 
 pub struct Solution;
 
@@ -8,20 +9,20 @@ impl aoc::Solution for Solution {
     fn solve_1(&self, input: String) -> String {
         let pos = get_positions(&input);
         let Point(x, y) = pos.get("SHOVEL").unwrap();
-        format!("{},{}", x, y)
+        format!("{x},{y}")
     }
 
     fn solve_2(&self, input: String) -> String {
         let pos = get_positions(&input);
         let Point(x, y) = pos.get("X").unwrap();
-        format!("{},{}", x, y)
+        format!("{x},{y}")
     }
 }
 
 #[derive(Eq, PartialEq, Debug)]
 enum Instr {
-    At(String, Point),
-    Diff(String, Point, String), // 0 is 1 from 2
+    At(String, Point),               // 0 is at 1
+    Diff(String, Point, String),     // 0 is 1 from 2
     Between(String, String, String), // 0 is between 1 and 2
 }
 
@@ -29,9 +30,18 @@ impl FromStr for Instr {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let name = s.split_whitespace().next().ok_or("Empty input")?.to_string();
+        let name = s
+            .split_whitespace()
+            .next()
+            .ok_or("Empty input")?
+            .to_string();
         let instr = if s.contains("is at") {
-            let p = s.split_whitespace().nth(3).ok_or("Malformed 'is at'")?.parse().map_err(|_| "malformed coords in At")?;
+            let p = s
+                .split_whitespace()
+                .nth(3)
+                .ok_or("Malformed 'is at'")?
+                .parse()
+                .map_err(|_| "malformed coords in At")?;
             Instr::At(name, p)
         } else if s.contains("from") {
             let parts: Vec<&str> = s.split_whitespace().collect();
@@ -50,114 +60,113 @@ impl FromStr for Instr {
     }
 }
 
+const ZERO: Rational64 = Rational64::ZERO;
+const ONE: Rational64 = Rational64::ONE;
+
+type Matrix = Vec<Vec<Rational64>>;
+
 fn get_positions(input: &str) -> HashMap<String, Point> {
-    let mut instrs: Vec<Instr> = parse_lines(input).collect();
-    replace_between_aliases(&mut instrs);
-    let mut pos: HashMap<String, Point> = HashMap::new();
-
-    let mut solve = |instr: &Instr| -> bool {
-        let entry = match instr {
-            Instr::At(name, p) => Some((name.clone(), *p)),
-            Instr::Diff(name, d, target) => {
-                if let Some(target_point) = pos.get(target) {
-                    let new_point = *target_point + *d;
-                    Some((name.clone(), new_point))
-                } else if let Some(name_point) = pos.get(name) {
-                    let new_point = *name_point - *d;
-                    Some((target.clone(), new_point))
-                } else {
-                    None
-                }
-            },
-            Instr::Between(name, a, b) => {
-                if let (Some(a_point), Some(b_point)) = (pos.get(a), pos.get(b)) {
-                    let new_point = Point((a_point.0 + b_point.0) / 2, (a_point.1 + b_point.1) / 2);
-                    Some((name.clone(), new_point))
-                } else if let (Some(name_point), Some(a_point)) = (pos.get(name), pos.get(a)) {
-                    let new_point = Point(2 * name_point.0 - a_point.0, 2 * name_point.1 - a_point.1);
-                    Some((b.clone(), new_point))
-                } else if let (Some(name_point), Some(b_point)) = (pos.get(name), pos.get(b)) {
-                    let new_point = Point(2 * name_point.0 - b_point.0, 2 * name_point.1 - b_point.1);
-                    Some((a.clone(), new_point))
-                } else {
-                    None
-                }
-            },
-        };
-        if let Some((name, point)) = entry {
-            pos.insert(name, point);
-            true
-        } else {
-            false
+    let (mut matrix, points) = make_matrix(input);
+    gaussian_elimination(&mut matrix, points.len());
+    let mut positions = HashMap::new();
+    for (i, name) in points.iter().enumerate() {
+        // not 100% correct, will give garbage for points that are not uniquely determined
+        if let Some(row) = matrix.iter().find(|row| row[i] == ONE) {
+            let x = row[points.len()].to_integer() as i32;
+            let y = row[points.len() + 1].to_integer() as i32;
+            positions.insert(name.clone(), Point(x, y));
         }
+    }
+    positions
+}
+
+fn make_matrix(input: &str) -> (Matrix, Vec<String>) {
+    let instrs: Vec<Instr> = parse_lines(input).collect();
+    let points: Vec<_> = {
+        let mut points = HashSet::new();
+        for instr in &instrs {
+            match instr {
+                Instr::At(name, _) => {
+                    points.insert(name.clone());
+                }
+                Instr::Diff(name, _, target) => {
+                    points.insert(name.clone());
+                    points.insert(target.clone());
+                }
+                Instr::Between(name, a, b) => {
+                    points.insert(name.clone());
+                    points.insert(a.clone());
+                    points.insert(b.clone());
+                }
+            }
+        }
+        points.into_iter().collect()
     };
-
-    while find_remove(&mut instrs, &mut solve) {}
-
-    println!("{pos:?}");
-    println!("{}", instrs.len());
-    for instr in &instrs {
-        print_instr(&pos, instr)
-    }
-    pos
-}
-
-fn print_instr(pos: &HashMap<String, Point>, instr: &Instr) {
-    match instr {
-        Instr::Between(a, b, c) => {
-            let a_str = pos.get(a).map(|p| format!("{:?}", p)).unwrap_or_else(|| format!("{a:?}"));
-            let b_str = pos.get(b).map(|p| format!("{:?}", p)).unwrap_or_else(|| format!("{b:?}"));
-            let c_str = pos.get(c).map(|p| format!("{:?}", p)).unwrap_or_else(|| format!("{c:?}"));
-            println!("Between({}, {}, {})", a_str, b_str, c_str);
+    log::info!("Building {}x{} matrix", instrs.len(), points.len() + 2);
+    let mut matrix = vec![vec![ZERO; points.len() + 2]; instrs.len()];
+    for (row, instr) in instrs.iter().enumerate() {
+        match instr {
+            Instr::At(name, p) => {
+                let col = points.iter().position(|x| x == name).unwrap();
+                matrix[row][col] = ONE;
+                matrix[row][points.len()] = Rational64::from_integer(p.0 as i64);
+                matrix[row][points.len() + 1] = Rational64::from_integer(p.1 as i64);
+            }
+            Instr::Diff(name, d, target) => {
+                let col_name = points.iter().position(|x| x == name).unwrap();
+                let col_target = points.iter().position(|x| x == target).unwrap();
+                matrix[row][col_name] = ONE;
+                matrix[row][col_target] = -ONE;
+                matrix[row][points.len()] = Rational64::from_integer(d.0 as i64);
+                matrix[row][points.len() + 1] = Rational64::from_integer(d.1 as i64);
+            }
+            Instr::Between(name, a, b) => {
+                let col_name = points.iter().position(|x| x == name).unwrap();
+                let col_a = points.iter().position(|x| x == a).unwrap();
+                let col_b = points.iter().position(|x| x == b).unwrap();
+                matrix[row][col_name] = Rational64::from_integer(2);
+                matrix[row][col_a] = -ONE;
+                matrix[row][col_b] = -ONE;
+            }
         }
-        _ => {
-            println!("{:?}", instr)
+    }
+    (matrix, points)
+}
+
+#[allow(clippy::needless_range_loop)] // more clear with indices
+fn gaussian_elimination(m: &mut Matrix, n_points: usize) {
+    let rows = m.len();
+    let cols = m[0].len();
+    let mut r = 0;
+    for c in 0..n_points {
+        if r >= rows {
+            break;
         }
-    }
-}
-
-fn find_remove<T>(vec: &mut Vec<T>, pred: impl FnMut(&T) -> bool) -> bool {
-    let index = vec
-        .iter()
-        .position(pred);
-    if let Some(i) = index {
-        vec.remove(i);
-        true
-    } else {
-        false
-    }
-}
-
-/// Replace Between instructions that share two names in matching roles with
-/// a Diff 0 instruction for the remaining names. Endpoints are interchangeable.
-fn replace_between_aliases(instrs: &mut Vec<Instr>) {
-    let mut groups = HashMap::new();
-    let mut matched = vec![false; instrs.len()];
-    let mut aliases = Vec::new();
-
-    for (i, instr) in instrs.iter().enumerate() {
-        if let Instr::Between(name, a, b) = instr {
-            let (a, b) = if a <= b { (a, b) } else { (b, a) };
-            let pairs = [
-                ((false, a, b), name),
-                ((true, name, a), b),
-                ((true, name, b), a),
-            ];
-            // The key distinguishes two endpoints from a midpoint and an endpoint.
-            for &(key, other) in &pairs[..if a == b { 2 } else { 3 }] {
-                let &mut (first, first_other) = groups.entry(key).or_insert((i, other));
-                if first != i {
-                    matched[first] = true;
-                    matched[i] = true;
-                    if first_other != other {
-                        aliases.push(Instr::Diff(first_other.clone(), Point::zero(), other.clone()));
+        let mut pivot = r;
+        while pivot < rows && m[pivot][c] == ZERO {
+            pivot += 1;
+        }
+        if pivot == rows {
+            continue;
+        }
+        m.swap(r, pivot);
+        if m[r][c] != ONE {
+            let div = m[r][c];
+            for j in c..cols {
+                m[r][j] /= div;
+            }
+        }
+        for i in 0..rows {
+            if i != r && m[i][c] != ZERO {
+                let mul = m[i][c];
+                for j in c..cols {
+                    let mrj = m[r][j];
+                    if mrj != ZERO {
+                        m[i][j] -= mul * mrj;
                     }
                 }
             }
         }
+        r += 1;
     }
-
-    let mut matched = matched.into_iter();
-    instrs.retain(|_| !matched.next().unwrap());
-    instrs.extend(aliases);
 }
