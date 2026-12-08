@@ -30,31 +30,59 @@ fn extract_params(input: &str) -> (Vec<u8>, usize, usize) {
 }
 
 fn solve(seed: &[u8], start: usize, length: usize) -> String {
-    let n = triangle_n(seed.len(), start + length);
-    let mut res = Vec::new();
-    for absp in start..start + length {
-        res.push(value_at(seed, n, absp));
-    }
+    let mut res = Vec::with_capacity(length);
+    emit(seed, start, start + length, false, &mut res);
     String::from_utf8(res).unwrap()
 }
 
-// find the iteration n such that the string would be larger than the target size
-fn triangle_n(start: usize, target: usize) -> usize {
-    for n in 0.. {
-        if start + (n * (n + 1)) / 2 >= target {
-            return n;
-        }
-    }
-    unreachable!("Should have found an iteration n that satisfies the condition");
+/// Length of the string after `m` steps.
+fn len_after(seed_len: usize, m: usize) -> usize {
+    seed_len + m * (m + 1) / 2
 }
 
-fn value_at(seed: &[u8], mut n: usize, mut p: usize) -> u8 {
-    while n > 0 {
-        if p >= seed.len() + (n - 1) * n / 2 {
-            let r = p - (seed.len() + (n - 1) * n / 2);
-            p = 2 * (n - 1) - r;
-        }
-        n -= 1;
+/// The step `m` whose appended segment `[len_after(m - 1), len_after(m))` contains `p`.
+/// Requires `p >= seed_len`.
+fn segment_of(seed_len: usize, p: usize) -> usize {
+    // largest k with k(k+1)/2 <= p - seed_len, so len_after(k) <= p < len_after(k + 1)
+    let k = ((8 * (p - seed_len) + 1).isqrt() - 1) / 2;
+    k + 1
+}
+
+/// Append `s[lo..hi]` to `out`, or the reverse of it if `rev` is set.
+fn emit(seed: &[u8], lo: usize, hi: usize, rev: bool, out: &mut Vec<u8>) {
+    if lo >= hi {
+        return;
     }
-    seed[p]
+    let s = seed.len();
+
+    // Split [lo, hi) into chunks that each lie within the seed or within one segment.
+    // Each chunk is either a direct seed slice, or a reversed copy of an earlier range.
+    let mut chunks = Vec::new();
+    let mut p = lo;
+    if p < s {
+        let end = hi.min(s);
+        chunks.push((p, end, false));
+        p = end;
+    }
+    while p < hi {
+        let m = segment_of(s, p);
+        let seg_start = len_after(s, m - 1);
+        let end = hi.min(len_after(s, m));
+        // segment position r maps to source position 2(m-1) - r
+        let src_lo = 2 * (m - 1) - (end - 1 - seg_start);
+        let src_hi = 2 * (m - 1) - (p - seg_start) + 1;
+        chunks.push((src_lo, src_hi, true));
+        p = end;
+    }
+
+    let mut handle = |(a, b, mapped): (usize, usize, bool)| match mapped {
+        false if rev => out.extend(seed[a..b].iter().rev()),
+        false => out.extend_from_slice(&seed[a..b]),
+        true => emit(seed, a, b, !rev, out),
+    };
+    if rev {
+        chunks.into_iter().rev().for_each(&mut handle);
+    } else {
+        chunks.into_iter().for_each(&mut handle);
+    }
 }
