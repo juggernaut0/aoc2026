@@ -72,6 +72,7 @@ dependencies = [
  "aoc",
  "log",
  "num-rational",
+ "priority-queue",
 ]
 
 [[package]]

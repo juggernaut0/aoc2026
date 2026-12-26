@@ -520,9 +520,7 @@ impl Solver {
                     .position(|&w| self.is_valid(p, w))
                     .expect("No valid wire for decision point");
 
-                log::info!(
-                    "Making decision at point {p:?} with wire index {wire_i}"
-                );
+                log::info!("Making decision at point {p:?} with wire index {wire_i}");
                 dec_q.push(SearchState {
                     p,
                     wire_i,
