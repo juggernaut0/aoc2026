@@ -1,5 +1,4 @@
 use aoc::{Grid, Point};
-use priority_queue::PriorityQueue;
 use std::collections::{HashMap, VecDeque};
 
 pub struct Solution;
@@ -81,19 +80,13 @@ fn solve_2(map: &Grid<Tile>) -> i64 {
     log::info!("starting solve_2");
 
     let distances = compute_distances(map);
-    let mut q = PriorityQueue::new();
+    let mut q = BucketQueue::new();
     let mut seen: HashMap<Vec<Point>, i64> = HashMap::new();
     q.push(initial_state(map), 0);
-    let mut best_score = i64::MAX;
-    while let Some((state, _)) = q.pop() {
-        log::debug!("Checking state with score {}", state.1);
-        if state.1 + remaining_distance(&state, &distances) >= best_score {
-            continue;
-        }
+    while let Some(state) = q.pop() {
         if is_finished(&state, map) {
             log::info!("finished with score {}", state.1);
-            best_score = best_score.min(state.1);
-            continue;
+            return state.1;
         }
         for next in next_states(&state, map) {
             match seen.get_mut(&next.0) {
@@ -108,7 +101,7 @@ fn solve_2(map: &Grid<Tile>) -> i64 {
             q.push(next, priority);
         }
     }
-    best_score
+    panic!("No solution found");
 }
 
 fn initial_state(map: &Grid<Tile>) -> State {
@@ -141,8 +134,8 @@ fn next_states(state: &State, map: &Grid<Tile>) -> [State; 4] {
     ]
 }
 
-fn priority(state: &State, distances: &Grid<i64>) -> i64 {
-    -state.0.iter().map(|&p| distances[p]).sum::<i64>() - state.1
+fn priority(state: &State, distances: &Grid<i64>) -> usize {
+    usize::try_from(state.1 + remaining_distance(state, distances)).unwrap()
 }
 
 fn is_finished(state: &State, map: &Grid<Tile>) -> bool {
@@ -151,4 +144,38 @@ fn is_finished(state: &State, map: &Grid<Tile>) -> bool {
 
 fn remaining_distance(state: &State, distances: &Grid<i64>) -> i64 {
     state.0.iter().map(|&p| distances[p]).max().unwrap()
+}
+
+struct BucketQueue<T> {
+    buckets: Vec<Vec<T>>,
+    current: usize,
+}
+
+impl<T> BucketQueue<T> {
+    fn new() -> Self {
+        Self {
+            buckets: Vec::new(),
+            current: 0,
+        }
+    }
+
+    fn push(&mut self, item: T, priority: usize) {
+        if priority >= self.buckets.len() {
+            self.buckets.resize_with(priority + 1, || Vec::new());
+        }
+        self.buckets[priority].push(item);
+        if priority < self.current {
+            self.current = priority;
+        }
+    }
+
+    fn pop(&mut self) -> Option<T> {
+        while self.current < self.buckets.len() {
+            if let Some(item) = self.buckets[self.current].pop() {
+                return Some(item);
+            }
+            self.current += 1;
+        }
+        None
+    }
 }
